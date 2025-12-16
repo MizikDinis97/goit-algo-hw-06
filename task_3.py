@@ -1,4 +1,8 @@
 import networkx as nx
+import heapq
+
+
+# Побудова зваженого графа (метро)
 
 
 def build_weighted_metro_graph() -> nx.Graph:
@@ -30,44 +34,100 @@ def build_weighted_metro_graph() -> nx.Graph:
     return G
 
 
-def all_pairs_dijkstra(G: nx.Graph, weight: str = "weight"):
+# РУЧНА реалізація алгоритму Дейкстри
+
+
+def dijkstra_manual(G: nx.Graph, start: str, weight: str = "weight"):
     """
-    Для кожної вершини запускаємо Дейкстру і отримуємо:
-    - distances[src][dst] = найкоротша відстань
-    - paths[src][dst] = найкоротший шлях (список вершин)
+    Реалізація алгоритму Дейкстри з однієї вершини.
+    Повертає:
+      - dist: найкоротші відстані
+      - parent: попередники для відновлення шляхів
     """
+    dist = {v: float("inf") for v in G.nodes}
+    parent = {v: None for v in G.nodes}
+
+    dist[start] = 0
+    priority_queue = [(0, start)]  
+
+    while priority_queue:
+        current_dist, u = heapq.heappop(priority_queue)
+
+        # Ігноруємо застарілі значення
+        if current_dist > dist[u]:
+            continue
+
+        for v in G.neighbors(u):
+            edge_weight = G[u][v].get(weight, 1)
+            new_dist = current_dist + edge_weight
+
+            # Релаксація
+            if new_dist < dist[v]:
+                dist[v] = new_dist
+                parent[v] = u
+                heapq.heappush(priority_queue, (new_dist, v))
+
+    return dist, parent
+
+# Відновлення шляху
+
+
+def reconstruct_path(parent: dict, start: str, goal: str):
+    path = []
+    cur = goal
+
+    while cur is not None:
+        path.append(cur)
+        cur = parent[cur]
+
+    path.reverse()
+
+    if path[0] == start:
+        return path
+    return None
+
+# Дейкстра для всіх вершин (all-pairs)
+
+
+def all_pairs_dijkstra_manual(G: nx.Graph, weight: str = "weight"):
     distances = {}
     paths = {}
 
     for src in G.nodes:
-        dist, path = nx.single_source_dijkstra(G, source=src, weight=weight)
+        dist, parent = dijkstra_manual(G, src, weight)
         distances[src] = dist
-        paths[src] = path
+        paths[src] = {}
+
+        for dst in G.nodes:
+            paths[src][dst] = reconstruct_path(parent, src, dst)
 
     return distances, paths
+
+# 5 Запуск і вивід результатів
 
 
 if __name__ == "__main__":
     G = build_weighted_metro_graph()
-    distances, paths = all_pairs_dijkstra(G)
+    distances, paths = all_pairs_dijkstra_manual(G)
 
-    # Приклад: вивести найкоротші шляхи з "North" до всіх
-    src = "North"
-    print(f"Найкоротші шляхи з {src}:\n")
-    for dst in sorted(G.nodes):
-        if dst == src:
+    # Найкоротші шляхи з конкретної вершини
+    source = "North"
+    print(f"\nНайкоротші шляхи з вершини {source}:\n")
+
+    for target in sorted(G.nodes):
+        if target == source:
             continue
-        d = distances[src].get(dst)
-        p = paths[src].get(dst)
-        print(f"{src} -> {dst}: distance={d}, path={' -> '.join(p)}")
+        print(
+            f"{source} -> {target}: "
+            f"distance = {distances[source][target]}, "
+            f"path = {' -> '.join(paths[source][target])}"
+        )
 
-    # Якщо треба: вивести матрицю відстаней (усі пари)
+    # Матриця найкоротших відстаней
     print("\nМатриця найкоротших відстаней (усі пари):\n")
     nodes = sorted(G.nodes)
+
     print(" " * 12 + " ".join(f"{n:>11}" for n in nodes))
     for a in nodes:
-        row = []
-        for b in nodes:
-            val = distances[a].get(b, float("inf"))
-            row.append(f"{val:>11}")
+        row = [f"{distances[a][b]:>11}" for b in nodes]
         print(f"{a:>11} " + " ".join(row))
